@@ -33,7 +33,7 @@ parser.add_argument("-bfo", "--best-fit-only", action='store_true', help="only d
 
 requiredNamed = parser.add_argument_group('required arguments')
 requiredNamed.add_argument("--data-file", type=str, help="csv file from which to read in data, in same format as provided crumb_data.csv", required=True)
-requiredNamed.add_argument("-m", "--model", type=int, help="For non-hierarchical (put anything for hierarchical):1. fix Hill=1; 2. vary Hill", required=True)
+requiredNamed.add_argument("-m", "--model", type=int, choices=[1, 2], help="1. fix Hill=1; 2. vary Hill", required=True)
 requiredNamed.add_argument("-d", "--drug", type=int, help="drug index", required=True)
 requiredNamed.add_argument("-c", "--channel", type=int, help="channel index", required=True)
 

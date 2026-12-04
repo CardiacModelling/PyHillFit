@@ -1,6 +1,8 @@
 # Running PyHillFit
 
-You need to be inside the python directory (this directory) for this to work.
+You need to be inside the python directory (this directory) for this to work, as all output paths are relative to it.
+
+Running any of the scripts without arguments will display a list of their required and optional command line arguments.
 
 ## Single-level and hierarchical MCMC
 
@@ -8,42 +10,69 @@ The MCMC script is
 ```
 PyHillFit.py
 ```
-which is called from the command line. If it runs without any arguments it will display a list of required and optional command line arguments.
+which is called from the command line.
 
-You HAVE to specify an input data csv file, in the same format as the provided crumb_data.csv.
+Two arguments are always required:
+
+* `--data-file`: an input data csv file, in the same format as the provided `../data/crumb_data.csv` (see below).
+* `-m` / `--model`: which dose-response model to use:
+  * `1`: fix Hill = 1, and only vary pIC50 and sigma in the MCMC;
+  * `2`: allow Hill to vary as well.
+
 The default is to run the single-level MCMC algorithm.
-To do this with the Crumb data, for example, run
+To do this with the Crumb data, allowing Hill to vary, run
 ```
-python PyHillFit.py --data-file ../data/crumb_data.csv
+python PyHillFit.py --data-file ../data/crumb_data.csv -m 2
 ```
+or to fix Hill = 1:
+```
+python PyHillFit.py --data-file ../data/crumb_data.csv -m 1
+```
+You will then be asked to select drug(s) and channel(s) from a menu (enter one or more numbers separated by spaces).
+Alternatively, add `-a` / `--all` to run every drug and channel combination in the data file.
 
-Alternatively, include the --hierarchical argument:
+To run the hierarchical MCMC, include the `--hierarchical` argument:
 ```
-python PyHillFit.py --data-file ../data/crumb_data.csv --hierarchical
+python PyHillFit.py --data-file ../data/crumb_data.csv -m 2 --hierarchical
 ```
+The hierarchical model always lets Hill vary, so the `-m` value is ignored, but it is still required and must be `1` or `2`.
 
-There is an optional argument --fix-hill to fix Hill=1, and only vary pIC50 and sigma when doing the MCMC.
-The default, not including this argument, allows Hill to vary.
-```
-python PyHillFit.py --data-file ../data/crumb_data.csv --fix-hill
-```
+Other useful optional arguments include:
+
+* `-i` / `--iterations`: number of MCMC iterations (default 500000);
+* `-t` / `--thinning`: save every t-th iteration (default 5);
+* `-b` / `--burn-in-fraction`: discard the first 1/b of saved iterations as burn-in (default 4);
+* `-c` / `--num-cores`: number of cores to use when running several drug/channel combinations in parallel;
+* `-Ne` / `--num-expts`: (hierarchical only) only fit to the first Ne experiments (default 0 = all);
+* `-bfo` / `--best-fit-only`: (single-level only) do the CMA-ES best fit, then quit;
+* `-ppp` / `--plot-parameter-paths`: (hierarchical only) plot the path of each parameter through the MCMC.
+
+## Post-processing and plotting
 
 After running the hierarchical MCMC, you should run:
 ```
-python construct_hierarchical_cdfs.py
+python construct_hierarchical_cdfs.py --data-file ../data/crumb_data.csv
 ```
 and select from the drug/channel menu, which will compute the posterior predictive distributions for pIC50_i and Hill_i.
-After you have run ALL of these, you can plot a comparison of predicted dose-response curves:
+
+After you have run the hierarchical MCMC, `construct_hierarchical_cdfs.py`, and the single-level MCMC with `-m 2`, you can plot a comparison of predicted dose-response curves:
 ```
-python plot_all_predicted_curves.py -c 0.05 2
+python plot_all_predicted_curves.py --data-file ../data/crumb_data.csv -c 0.05 2
 ```
-where "-c 0.05 2" means "plot predictions for % block at concentrations of 0.05 and 5 uM", you can do more or fewer than two, but the plots will get messy.  Again, you'll have to choose drug and channel from the list provided.
+where `-c 0.05 2` means "plot predictions for % block at concentrations of 0.05 and 2 uM". You can give more or fewer than two, but the plots will get messy. Again, you'll have to choose drug and channel from the list provided.
+To compare against single-level results with Hill fixed (i.e. from `-m 1`), add `--fix-hill`.
 
 After only hierarchical (as in, you don't need non-hierarchical for this), you can plot superimposed marginal distributions and predicted dose-response curves using the mid-level parameters:
 ```
-python plot_hierarchical_superimposed.py
+python plot_hierarchical_superimposed.py --data-file ../data/crumb_data.csv
 ```
 and again select from the menu.
+
+After running the single-level MCMC with both `-m 1` and `-m 2`, you can plot the dose-response curves from both models side by side:
+```
+python plot_nonhierarchical_curves.py --data-file ../data/crumb_data.csv
+```
+Note that this script saves its figure in the current directory, rather than under `output/`.
 
 Everything will be saved in `python/output/...` plus a very verbose and hopefully-easy-to-follow chain of subdirectories.
 
@@ -58,11 +87,14 @@ PyHillTemp runs the same MCMC code as (non-hierarchical) PyHillFit, except at di
 
 t = 1 is the full likelihood and therefore "normal" MCMC.
 
-These different temperatures are for approximating Bayes factors using thermodynamic integration.
+These different temperatures are for approximating Bayes factors (model 1 vs model 2) using thermodynamic integration.
 
 "Temp" = "Temperature", not "Temporary"!
 
-A bash script like this runs for a range of compounds and channels:
+Unlike `PyHillFit.py`, there is no menu: the drug and channel are given by (zero-based) index with `-d` / `--drug` and `-c` / `--channel`, in the order they first appear in the data file.
+Use `-nc` / `--num-cores` to run the different temperatures in parallel.
+
+A bash script like this, run from this directory, runs for a range of compounds and channels:
 ```
 for channel in 0 1 2 3 <...>
 do
@@ -70,9 +102,10 @@ do
     do
           for model in 1 2
           do
-              python python/PyHillTemp.py --data-file ~/data.csv -m ${model} -a -nc 16 -d ${drug} -c ${channel}
+              python PyHillTemp.py --data-file ~/data.csv -m ${model} -nc 16 -d ${drug} -c ${channel}
           done
-          python python/compute_bayes_factors.py --data-file ~/data.csv -d ${drug} -c ${channel}
+          python compute_bayes_factors.py --data-file ~/data.csv -d ${drug} -c ${channel}
     done
 done
 ```
+`compute_bayes_factors.py` saves each Bayes factor (model 1 vs model 2) in a text file in `BFs/` in the current directory, rather than under `output/`.
