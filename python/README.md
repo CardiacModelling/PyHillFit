@@ -94,7 +94,7 @@ The noise model is chosen by the `--capped-data` flag, and applies to both the s
 
 **Default (no `--capped-data`): uncapped, iid Gaussian noise.**
 Every response contributes a Normal density centred on the dose-response curve.
-Responses may lie outside [0,100] (e.g. small negative % inhibition from noise), so `../data/crumb_data.csv` can be used as it is.
+Responses may lie outside [0,100] (e.g. small negative % inhibition from noise), so `../data/crumb_data.csv` can be used as it is (but probably shouldn't be - see below).
 
 **With `--capped-data`: censored Gaussian noise.**
 Use this when the data have been capped to [0,100], so that values recorded as exactly 0 or 100 may really have been below 0 or above 100:
@@ -104,7 +104,7 @@ Use this when the data have been capped to [0,100], so that values recorded as e
 * any response strictly between 0 and 100 contributes the usual Gaussian density.
 
 With `--capped-data`, any response outside [0,100] is an error and the script stops, listing the offending rows.
-**For the Crumb data, use `../data/modified_crumb_data.csv` with `--capped-data`.** It is identical to `../data/crumb_data.csv` except that the one negative response in the original data (Amitriptyline, Kv4.3, experiment 4, 0.036 uM: -2.6%) has been capped to 0.
+**For the Crumb data, use `../data/modified_crumb_data.csv` with `--capped-data`.** It is identical to `../data/crumb_data.csv` except that the one negative response in the original data (Amitriptyline, Kv4.3, experiment 4, 0.036 uM: -2.6%) has been capped to 0. However there are a suspiciously large number of zeros in the data (and lack of negative numbers other than this single entry) so most of it probably was capped before we received it, and the capped likelihood with the modified file is therefore more appropriate than the uncapped Gaussian likelihood.
 
 Output is saved under `output/<name>/`, where `<name>` is the data file name without `.csv`, plus a `_capped` suffix when `--capped-data` is used: e.g. `output/crumb_data/` or `output/modified_crumb_data_capped/`.
 So the same data file can be fitted both with and without `--capped-data` without one run overwriting the other, but the post-processing and plotting scripts must be given the same `--capped-data` setting as the MCMC runs to find the right results.
