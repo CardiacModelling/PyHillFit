@@ -29,6 +29,29 @@ def compute_log_py_approxn(m, temp):
     return answer
 
 
+def interpret_bayes_factor(B12):
+    """
+    Two-line description of which model the Bayes factor B12 (model 1 vs model 2) favours and how strongly,
+    on Jeffreys' scale (Jeffreys, Theory of Probability, 1961), with the same 3/10/100 thresholds as
+    assemble_BFs.py: 1-3 barely worth mentioning, 3-10 substantial, 10-100 strong, >100 decisive.
+    """
+    if B12 >= 1:
+        favoured, other, B = 1, 2, B12
+    else:
+        favoured, other, B = 2, 1, 1./B12
+    if B <= 3:
+        strength = 'barely worth mentioning'
+    elif B <= 10:
+        strength = 'substantial'
+    elif B <= 100:
+        strength = 'strong'
+    else:
+        strength = 'decisive'
+    model_names = {1: 'model 1 (Hill fixed at 1)', 2: 'model 2 (Hill varies)'}
+    return 'M{} is more likely than {}: B{}{} = {:.3g}\nEvidence is "{}" on Jeffreys\' scale'.format(
+        model_names[favoured][1:], model_names[other], favoured, other, B, strength)
+
+
 parser = argparse.ArgumentParser()
 parser.add_argument("-nc", "--num-cores", type=int, help="number of cores to parallelise drug/channel combinations", default=1)
 parser.add_argument("--capped-data", action='store_true', help="data have been capped to [0,100]%% inhibition: treat responses of exactly 0 or 100 as censored in the likelihood. It is an error for any response to lie outside [0,100] with this option. Without it, a plain Gaussian noise likelihood is used. Must match the setting used in PyHillTemp.py.", default=False)
@@ -97,4 +120,7 @@ if __name__ == "__main__":
         #    outfile.write("{} + {}\n".format(drug,channel))
         #    outfile.write("B_{}{} = {}\n".format(i, j, Bij))
         #    outfile.write("B_{}{} = {}\n".format(j, i, 1./Bij))
-        np.savetxt(bf_file, [Bij])
+        # the interpretation lines are '#' comments, so np.loadtxt (as in assemble_BFs.py) still reads just the number
+        interpretation = interpret_bayes_factor(Bij)
+        np.savetxt(bf_file, [Bij], footer=interpretation)
+        print("{} + {}: {}".format(drug, channel, interpretation))

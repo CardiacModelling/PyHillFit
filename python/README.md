@@ -127,4 +127,10 @@ done
 
 As above, this uses the recommended capped Crumb data with `--capped-data` (see [Noise model](../README.md#noise-model)). If you leave `--capped-data` out, leave it out of both `PyHillTemp.py` and `compute_bayes_factors.py`, since the Bayes factor calculation re-evaluates the likelihood on the saved chains.
 
-`compute_bayes_factors.py` saves each Bayes factor (model 1 vs model 2) in a text file `output/<name>/bayes_factors/<drug>_<channel>_B12.txt` (with `<name>` as for the other output, e.g. `crumb_data` or `modified_crumb_data_capped`). `assemble_BFs.py` reads them from there, and also needs `--capped-data` if it was used.
+`compute_bayes_factors.py` saves each Bayes factor (model 1 vs model 2) in a text file `output/<name>/bayes_factors/<drug>_<channel>_B12.txt` (with `<name>` as for the other output, e.g. `crumb_data` or `modified_crumb_data_capped`).
+The first line is B12; the next two (`#` comments, so `np.loadtxt` still reads just the number) say which model is more likely, and how strongly on Jeffreys' scale: Bayes factor 1-3 "barely worth mentioning", 3-10 "substantial", 10-100 "strong", over 100 "decisive" (the same thresholds that `assemble_BFs.py` counts), e.g.
+```
+4.260494509126957485e-01
+# Model 2 (Hill varies) is more likely than model 1 (Hill fixed at 1): B21 = 2.35
+# Evidence is "barely worth mentioning" on Jeffreys' scale
+``` `assemble_BFs.py` reads them from there, and also needs `--capped-data` if it was used.
