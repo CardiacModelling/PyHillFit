@@ -71,6 +71,7 @@ python plot_all_predicted_curves.py --data-file ../data/modified_crumb_data.csv 
 ```
 where `-c 0.05 2` means "plot predictions for % block at concentrations of 0.05 and 2 uM". You can give more or fewer than two, but the plots will get messy. Again, you'll have to choose drug and channel from the list provided.
 To compare against single-level results with Hill fixed (i.e. from `-m 1`), add `--fix-hill`.
+The figures for all drugs and channels are saved together in `output/<name>/all_prediction_curves/`.
 
 After only hierarchical (as in, you don't need non-hierarchical for this), you can plot superimposed marginal distributions and predicted dose-response curves using the mid-level parameters:
 ```
@@ -82,10 +83,10 @@ After running the single-level MCMC with both `-m 1` and `-m 2`, you can plot th
 ```
 python plot_nonhierarchical_curves.py --data-file ../data/modified_crumb_data.csv --capped-data
 ```
-Note that this script saves its figure in the current directory, rather than under `output/`, with the output directory name (e.g. `modified_crumb_data_capped`) as a prefix.
+The figures for all drugs and channels are saved together in `output/<name>/single-level/_model_comparison_curves/`.
 
 Everything will be saved in `python/output/...` plus a very verbose and hopefully-easy-to-follow chain of subdirectories.
-The prior distributions are the same for every drug and channel, so they are plotted just once per run, in `output/<name>/single-level/prior_figures/model_<m>/` or `output/<name>/hierarchical/prior_figures/` (see below for `<name>`).
+The prior distributions are the same for every drug and channel, so they are plotted just once per run, in `output/<name>/single-level/_prior_figures/model_<m>/` or `output/<name>/hierarchical/_prior_figures/` (see below for `<name>`).
 
 ## Input data files --data-file
 

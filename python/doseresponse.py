@@ -175,17 +175,24 @@ def nonhierarchical_chain_file_and_figs_dir(model, drug, channel, temperature):
             os.makedirs(directory)
     chain_file = chain_dir+'{}_{}_model_{}_temp_{}_chain_single-level.txt'.format(drug, channel, model, temperature)
     return drug,channel,chain_file,images_dir
-    
+
+def nonhierarchical_model_comparison_dir():
+    """Figures comparing single-level models 1 and 2, for all drugs and channels together (file names give drug and channel)."""
+    comparison_dir = 'output/{}/single-level/_model_comparison_curves/'.format(dir_name)
+    if not os.path.exists(comparison_dir):
+        os.makedirs(comparison_dir)
+    return comparison_dir
+
 def hierarchical_priors_dir():
     """Prior plots are the same for every drug and channel, so live above the per-drug/channel folders."""
-    priors_dir = 'output/{}/hierarchical/prior_figures/'.format(dir_name)
+    priors_dir = 'output/{}/hierarchical/_prior_figures/'.format(dir_name)
     if not os.path.exists(priors_dir):
         os.makedirs(priors_dir)
     return priors_dir
 
 def nonhierarchical_priors_dir(model):
     """Prior plots depend only on the model, not drug or channel, so live above the per-drug/channel folders."""
-    priors_dir = 'output/{}/single-level/prior_figures/model_{}/'.format(dir_name, model)
+    priors_dir = 'output/{}/single-level/_prior_figures/model_{}/'.format(dir_name, model)
     if not os.path.exists(priors_dir):
         os.makedirs(priors_dir)
     return priors_dir
@@ -197,8 +204,9 @@ def alpha_mu_downsampling(drug,channel):
     output_file = output_dir + '{}_{}_hill_pic50_samples.txt'.format(drug,channel)
     return output_file
     
-def all_predictions_dir(drug,channel):
-    main_dir = 'output/{}/all_prediction_curves/{}/{}/'.format(dir_name,drug,channel)
+def all_predictions_dir():
+    """All drugs and channels together (file names give drug and channel)."""
+    main_dir = 'output/{}/all_prediction_curves/'.format(dir_name)
     if not os.path.exists(main_dir):
         os.makedirs(main_dir)
     return main_dir

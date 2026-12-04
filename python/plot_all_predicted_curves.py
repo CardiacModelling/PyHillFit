@@ -204,7 +204,7 @@ def run(drug_channel):
     
     
     
-    plot_dir = dr.all_predictions_dir(drug,channel)
+    plot_dir = dr.all_predictions_dir()
     
     fig.tight_layout()
     fig.savefig(plot_dir+'{}_{}_all_predictions.png'.format(drug,channel))

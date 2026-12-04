@@ -133,8 +133,10 @@ def do_plots(drug_channel):
     #plt.show(block=True)
     #sys.exit()
     
-    fig.savefig("{}_{}_{}_nonh_both_models_mcmc_prediction_curves.png".format(dr.dir_name, drug, channel))
+    plot_dir = dr.nonhierarchical_model_comparison_dir()
+    fig.savefig(plot_dir+"{}_{}_nonh_both_models_mcmc_prediction_curves.png".format(drug, channel))
     plt.close()
+    print("Figure saved in", plot_dir)
     
     return None
 
