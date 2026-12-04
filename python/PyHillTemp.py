@@ -14,8 +14,8 @@ import math
 #import warnings
 #warnings.filterwarnings("error")
 
+# base random seed: each temperature's chain is seeded separately from this and its temperature index, in do_mcmc
 seed = 1
-npr.seed(seed)
 
 parser = argparse.ArgumentParser()
 
@@ -56,7 +56,11 @@ channels_to_run = [dr.channels[args.channel]]
 
 
 
-def do_mcmc(temperature):#, theta0):
+def do_mcmc(temperature_index, temperature):
+    # Seed each temperature differently (but reproducibly), so that the chains at different temperatures
+    # use independent random numbers. Seeding here, rather than once at import, also matters because
+    # multiprocessing workers re-import this script, which would otherwise give every chain the same seed.
+    npr.seed(np.random.SeedSequence([seed, temperature_index]).generate_state(1)[0])
     print("Starting chain")
     
     print("\nnum_params: {}\n".format(num_params))
@@ -159,11 +163,11 @@ if __name__ == "__main__":
     start = time.time()
     if args.num_cores>1:
         pool = mp.Pool(args.num_cores)
-        chains = pool.map_async(do_mcmc,temperatures).get(99999)
+        chains = pool.starmap_async(do_mcmc, enumerate(temperatures)).get(99999)
         pool.close()
         pool.join()
     else:
-        chains = [do_mcmc(t) for t in temperatures]
+        chains = [do_mcmc(i, t) for i, t in enumerate(temperatures)]
     mcmc_time = time.time()-start
     print("\nMCMC time: {} s\n".format(int(mcmc_time)))
     
