@@ -14,9 +14,10 @@ parser = argparse.ArgumentParser()
 parser.add_argument("-a", "--all", action='store_true', help='plot histograms from hierarchical MCMC on all drugs and channels', default=False)
 parser.add_argument("-Ne", "--num_expts", type=int, help="how many experiments to fit to, otherwise will fit to all experiments in data file",default=0)
 parser.add_argument("--data-file", type=str, help="csv file from which to read in data, in same format as provided crumb_data.csv")
+parser.add_argument("--capped-data", action='store_true', help="use results from runs made with --capped-data (stored under output directories with a _capped suffix). Must match the setting used for the MCMC runs.", default=False)
 args = parser.parse_args()
 
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 drugs_to_run, channels_to_run = dr.list_drug_channel_options(args.all)
 

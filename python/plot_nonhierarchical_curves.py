@@ -17,6 +17,7 @@ parser = argparse.ArgumentParser()
 
 parser.add_argument("-a", "--all", action='store_true', help='plot graphs for all drugs and channels', default=False)
 parser.add_argument("-c", "--num-cores", type=int, help="number of cores to parallelise drug/channel combinations",default=1)
+parser.add_argument("--capped-data", action='store_true', help="use results from runs made with --capped-data (stored under output directories with a _capped suffix). Must match the setting used for the MCMC runs.", default=False)
 
 requiredNamed = parser.add_argument_group('required arguments')
 requiredNamed.add_argument("--data-file", type=str, help="csv file from which to read in data, in same format as provided crumb_data.csv", required=True)
@@ -30,7 +31,7 @@ args = parser.parse_args()
 temperature = 1
 
 # load data from specified data file
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 # list drug and channel options, select from command line
 # can select more than one of either
@@ -132,7 +133,7 @@ def do_plots(drug_channel):
     #plt.show(block=True)
     #sys.exit()
     
-    fig.savefig("{}_{}_nonh_both_models_mcmc_prediction_curves.png".format(drug, channel))
+    fig.savefig("{}_{}_{}_nonh_both_models_mcmc_prediction_curves.png".format(dr.dir_name, drug, channel))
     plt.close()
     
     return None

@@ -37,6 +37,11 @@ python PyHillFit.py --data-file ../data/crumb_data.csv -m 2 --hierarchical
 ```
 The hierarchical model always lets Hill vary, so the `-m` value is ignored, but it is still required and must be `1` or `2`.
 
+To use the censored likelihood for data that have been capped to [0,100]% inhibition, add `--capped-data` and use the capped Crumb data (see [Noise model](#noise-model---capped-data) below):
+```
+python PyHillFit.py --data-file ../data/modified_crumb_data.csv -m 2 --capped-data
+```
+
 Other useful optional arguments include:
 
 * `-i` / `--iterations`: number of MCMC iterations (default 500000);
@@ -48,6 +53,8 @@ Other useful optional arguments include:
 * `-ppp` / `--plot-parameter-paths`: (hierarchical only) plot the path of each parameter through the MCMC.
 
 ## Post-processing and plotting
+
+If the MCMC was run with `--capped-data`, give `--capped-data` to all of the post-processing and plotting scripts below too, so that they read the results from the `_capped` output directories (see [Noise model](#noise-model---capped-data)).
 
 After running the hierarchical MCMC, you should run:
 ```
@@ -72,7 +79,7 @@ After running the single-level MCMC with both `-m 1` and `-m 2`, you can plot th
 ```
 python plot_nonhierarchical_curves.py --data-file ../data/crumb_data.csv
 ```
-Note that this script saves its figure in the current directory, rather than under `output/`.
+Note that this script saves its figure in the current directory, rather than under `output/`, with the output directory name (e.g. `crumb_data` or `modified_crumb_data_capped`) as a prefix.
 
 Everything will be saved in `python/output/...` plus a very verbose and hopefully-easy-to-follow chain of subdirectories.
 
@@ -80,6 +87,27 @@ Everything will be saved in `python/output/...` plus a very verbose and hopefull
 
 Input data should be a csv file in the same format as data/crumb_data.csv, with one header line: "Compound,Channel,Experiment,Dose(uM),Response(%inhibition)".
 Each data file can have as many compounds and channels as required. Note that doses should be given in microMolar, as the conversion to pIC50 is hard-coded to these units.
+
+### Noise model: --capped-data
+
+The noise model is chosen by the `--capped-data` flag, and applies to both the single-level and hierarchical MCMC (and to `PyHillTemp.py` / `compute_bayes_factors.py`).
+
+**Default (no `--capped-data`): uncapped, iid Gaussian noise.**
+Every response contributes a Normal density centred on the dose-response curve.
+Responses may lie outside [0,100] (e.g. small negative % inhibition from noise), so `../data/crumb_data.csv` can be used as it is.
+
+**With `--capped-data`: censored Gaussian noise.**
+Use this when the data have been capped to [0,100], so that values recorded as exactly 0 or 100 may really have been below 0 or above 100:
+
+* a response of exactly 0 is treated as "the noisy response was <= 0" and contributes P(y <= 0);
+* a response of exactly 100 is treated as "the noisy response was >= 100" and contributes P(y >= 100);
+* any response strictly between 0 and 100 contributes the usual Gaussian density.
+
+With `--capped-data`, any response outside [0,100] is an error and the script stops, listing the offending rows.
+**For the Crumb data, use `../data/modified_crumb_data.csv` with `--capped-data`.** It is identical to `../data/crumb_data.csv` except that the one negative response in the original data (Amitriptyline, Kv4.3, experiment 4, 0.036 uM: -2.6%) has been capped to 0.
+
+Output is saved under `output/<name>/`, where `<name>` is the data file name without `.csv`, plus a `_capped` suffix when `--capped-data` is used: e.g. `output/crumb_data/` or `output/modified_crumb_data_capped/`.
+So the same data file can be fitted both with and without `--capped-data` without one run overwriting the other, but the post-processing and plotting scripts must be given the same `--capped-data` setting as the MCMC runs to find the right results.
 
 # Bayes Factor calculations with PyHillTemp
 
@@ -108,4 +136,6 @@ do
     done
 done
 ```
-`compute_bayes_factors.py` saves each Bayes factor (model 1 vs model 2) in a text file in `BFs/` in the current directory, rather than under `output/`.
+Both scripts accept `--capped-data` (see [Noise model](#noise-model---capped-data)); if you use it, give it to both `PyHillTemp.py` and `compute_bayes_factors.py`, since the Bayes factor calculation re-evaluates the likelihood on the saved chains.
+
+`compute_bayes_factors.py` saves each Bayes factor (model 1 vs model 2) in a text file `output/<name>/bayes_factors/<drug>_<channel>_B12.txt` (with `<name>` as for the other output, e.g. `crumb_data` or `modified_crumb_data_capped`). `assemble_BFs.py` reads them from there, and also needs `--capped-data` if it was used.

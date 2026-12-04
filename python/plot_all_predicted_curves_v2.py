@@ -25,9 +25,10 @@ parser.add_argument("--data-file", type=str, help="csv file from which to read i
 parser.add_argument("--fix-hill", action='store_true', help="fix Hill=1 through fitting and MCMC",default=False)
 parser.add_argument("-T", "--num-samples", type=int, help="number of samples to plot", required=True)
 parser.add_argument("-H", "--num-hist-samples", type=int, help="number of samples for histogram --- should be much higher, really", required=True)
+parser.add_argument("--capped-data", action='store_true', help="use results from runs made with --capped-data (stored under output directories with a _capped suffix). Must match the setting used for the MCMC runs.", default=False)
 args = parser.parse_args()
 
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 
     

@@ -16,13 +16,14 @@ parser.add_argument("-m", "--model", type=int, help="For non-hierarchical: 1. fi
 parser.add_argument("--all", action='store_true', help='run hierarchical MCMC on all drugs and channels', default=False)
 parser.add_argument("--plot-data", action='store_true', help='plot data points on top of predicted curves', default=False)
 parser.add_argument("--save-pdf", action='store_true', help='save dose-response curves figure as pdf (in addition to png), but the file will probably be massive', default=False)
+parser.add_argument("--capped-data", action='store_true', help="use results from runs made with --capped-data (stored under output directories with a _capped suffix). Must match the setting used for the MCMC runs.", default=False)
 args = parser.parse_args()
 
 dr.define_model(args.model)
 temperature = 1
 num_params = dr.num_params
 
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 drugs_to_run, channels_to_run = dr.list_drug_channel_options(args.all)
 
 num_x_pts = 50

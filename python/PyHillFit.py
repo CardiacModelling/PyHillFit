@@ -43,6 +43,7 @@ parser.add_argument("-Ne", "--num-expts", type=int, help="how many experiments t
 parser.add_argument("--num-APs", type=int, help="how many (alpha,mu) samples to take for AP simulations", default=500)
 parser.add_argument("--hierarchical", action='store_true', help="run hierarchical MCMC algorithm",default=False)
 parser.add_argument("-bfo", "--best-fit-only", action='store_true', help="only do CMA-ES best fit, then quit",default=False)
+parser.add_argument("--capped-data", action='store_true', help="data have been capped to [0,100]%% inhibition: treat responses of exactly 0 or 100 as censored in the likelihood. It is an error for any response to lie outside [0,100] with this option. Without it, a plain Gaussian noise likelihood is used and responses may lie outside [0,100].", default=False)
 
 requiredNamed = parser.add_argument_group('required arguments')
 requiredNamed.add_argument("--data-file", type=str, help="csv file from which to read in data, in same format as provided crumb_data.csv", required=True)
@@ -59,7 +60,7 @@ temperature = 1
 num_params = dr.num_params
 
 # load data from specified data file
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 """if dr.dir_name == "PyHillFit_input_file":
     print("Removing hERG from list of channels to run")
@@ -108,18 +109,27 @@ def initial_sigma(n,sum_of_squares):
 
 
 def log_data_likelihood(hill_is,pic50_is,sigma,experiments):
+    """
+    Same likelihood as the single-level fit (dr.log_data_likelihood_model_*), with masks from
+    dr.censoring_masks:
+      * with --capped-data, responses of exactly 0 (or 100) are treated as censored, i.e. the underlying
+        noisy response was <= 0 (or >= 100), and contribute log P(y* <= 0) (or log P(y* >= 100)),
+        while responses strictly between 0 and 100 contribute the usual Gaussian log-density;
+      * without --capped-data, every response contributes a Gaussian log-density (iid Normal noise).
+    The constant -0.5*log(2*pi) term per point is omitted, as it does not affect MCMC.
+    """
     Ne = len(experiments)
     answer = 0.
     for i in range(Ne):
         ic50 = dr.pic50_to_ic50(pic50_is[i])
         concs = experiments[i][:,0]
-        num_expt_pts = len(concs)
         data = experiments[i][:,1]
         model_responses = dr.dose_response_model(concs,hill_is[i],ic50)
-        exp_bit = np.sum((data-model_responses)**2)/(2*sigma**2)
-        # assuming noise Normal is truncated at 0 and 100
-        truncated_scale = np.sum(np.log(st.norm.cdf(100,model_responses,sigma)-st.norm.cdf(0,model_responses,sigma)))
-        answer -= (num_expt_pts*np.log(sigma) + exp_bit + truncated_scale)
+        where_0, where_100, where_other = dr.censoring_masks(data, args.capped_data)
+        y_0_sum = np.sum(st.norm.logcdf(0, model_responses[where_0], sigma))
+        y_100_sum = np.sum(st.norm.logsf(100, model_responses[where_100], sigma))
+        exp_bit = np.sum((data[where_other]-model_responses[where_other])**2)/(2*sigma**2)
+        answer += y_0_sum + y_100_sum - where_other.sum()*np.log(sigma) - exp_bit
     if np.isnan(answer):
         print("NaN from log_data_likelihood!")
         print("hill_is =", hill_is)
@@ -669,9 +679,7 @@ def run_single_level(drug_channel):
     #print concs
     #print responses
     
-    where_r_0 = responses==0
-    where_r_100 = responses==100
-    where_r_other = (0<responses) & (responses<100)
+    where_r_0, where_r_100, where_r_other = dr.censoring_masks(responses, args.capped_data)
     
     #print "where_r_0:", where_r_0
     #print "where_r_100:", where_r_100

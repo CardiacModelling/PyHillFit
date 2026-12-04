@@ -29,14 +29,49 @@ n = 40
 c = 3
 
 
-def setup(given_file):
+def setup(given_file, capped=False):
+    """
+    Load the data file.
+    If capped=True (the --capped-data command line flag), the data are assumed to have been capped to
+    [0,100]% inhibition, and any response outside that range is an error.
+    dir_name, used to name all output directories (and Bayes factor files), is the data file name without
+    its extension, plus a '_capped' suffix if capped=True, so that capped and uncapped runs on the same
+    data file do not overwrite each other.
+    """
     global file_name, dir_name, df, drugs, channels
     file_name = given_file
     dir_name = given_file.split('/')[-1][:-4]
+    if capped:
+        dir_name += '_capped'
     df = pd.read_csv(file_name, names=['Drug','Channel','Experiment','Concentration','Inhibition'],skiprows=1)
     drugs = df.Drug.unique()
     channels = df.Channel.unique()
-    
+    if capped:
+        out_of_range = df[(df['Inhibition'] < 0) | (df['Inhibition'] > 100)]
+        if len(out_of_range) > 0:
+            raise ValueError(
+                "--capped-data was given, but {} response(s) in {} lie outside [0,100]% inhibition:\n{}\n"
+                "Either cap these values to 0 or 100 in the data file (e.g. use data/modified_crumb_data.csv "
+                "instead of data/crumb_data.csv), or run without --capped-data to use the uncapped "
+                "(Gaussian) likelihood.".format(len(out_of_range), file_name, out_of_range.to_string(index=False)))
+
+
+def censoring_masks(responses, capped):
+    """
+    Split responses into (where_0, where_100, where_other) boolean masks for the likelihood.
+
+    capped=True: responses of exactly 0 (100) are treated as censored, i.e. the noisy response was <= 0 (>= 100),
+                 and only responses strictly between 0 and 100 contribute a Gaussian density.
+    capped=False: every response contributes a Gaussian density (plain iid Normal noise likelihood),
+                  so responses may lie outside [0,100].
+    """
+    responses = np.asarray(responses)
+    if capped:
+        return responses == 0, responses == 100, (0 < responses) & (responses < 100)
+    else:
+        none = np.zeros(responses.shape, dtype=bool)
+        return none, none, np.ones(responses.shape, dtype=bool)
+
 
 def list_drug_channel_options(args_all):
     if not args_all:
@@ -68,6 +103,17 @@ def load_crumb_data(drug,channel):
     return num_expts, experiment_numbers, experiments
     
     
+def bayes_factor_file(drug, channel):
+    """File holding the model 1 vs model 2 Bayes factor B12 for this drug and channel,
+    written by compute_bayes_factors.py and read by assemble_BFs.py."""
+    drug = drug.replace('/', '_')
+    channel = channel.replace('/', '_')
+    bf_dir = 'output/{}/bayes_factors/'.format(dir_name)
+    if not os.path.exists(bf_dir):
+        os.makedirs(bf_dir)
+    return bf_dir + '{}_{}_B12.txt'.format(drug, channel)
+
+
 def hierarchical_output_dirs_and_chain_file(drug,channel,Ne=0):
     if ('/' in drug):
         drug = drug.replace('/','_')
@@ -201,14 +247,18 @@ def define_log_py_file(model, drug, channel):
     return temp_dir+"{}_{}_model_{}_log_pys.txt".format(drug, channel, model)
 
 
-def log_data_likelihood_model_1_capped(y, where_y_0, where_y_100, where_y_other, concs, params, t, pi_bit):
-    if t == 0:
-        return 0
+def log_data_likelihood_model_1(y, where_y_0, where_y_100, where_y_other, concs, params, t, pi_bit):
     """
-    Compute log likelihood of data.
+    Compute log likelihood of data (raised to the power t, the temperature).
+    The masks come from censoring_masks(y, capped):
+      * with --capped-data, responses of exactly 0 (100) are censored and contribute log P(y* <= 0) (log P(y* >= 100)),
+        and responses strictly between 0 and 100 contribute a Gaussian log-density;
+      * without it, all masks except where_y_other are empty, so this is a plain iid Gaussian likelihood.
     Note that pi_bit is a constant, so is not needed for MH, but when we're approximating log(p(y)), we need to include it.
     Of course, we could just add it on after, but I just left it there so I can reuse the exact same code.
     """
+    if t == 0:
+        return 0
     pic50, sigma = params
     if sigma <= sigma_uniform_lower:
         # the -inf actually comes from the prior, but just to fix log of negative
@@ -227,14 +277,18 @@ def log_data_likelihood_model_1_capped(y, where_y_0, where_y_100, where_y_other,
     return answer
 
 
-def log_data_likelihood_model_2_capped(y, where_y_0, where_y_100, where_y_other, concs, params, t, pi_bit):
-    if t == 0:
-        return 0
+def log_data_likelihood_model_2(y, where_y_0, where_y_100, where_y_other, concs, params, t, pi_bit):
     """
-    Compute log likelihood of data.
+    Compute log likelihood of data (raised to the power t, the temperature).
+    The masks come from censoring_masks(y, capped):
+      * with --capped-data, responses of exactly 0 (100) are censored and contribute log P(y* <= 0) (log P(y* >= 100)),
+        and responses strictly between 0 and 100 contribute a Gaussian log-density;
+      * without it, all masks except where_y_other are empty, so this is a plain iid Gaussian likelihood.
     Note that pi_bit is a constant, so is not needed for MH, but when we're approximating log(p(y)), we need to include it.
     Of course, we could just add it on after, but I just left it there so I can reuse the exact same code.
     """
+    if t == 0:
+        return 0
     pic50, hill, sigma = params
     if sigma <= sigma_uniform_lower:
         # the -inf actually comes from the prior, but just to fix log of negative
@@ -258,7 +312,7 @@ def define_model(model):
     hill_upper = 6.
     if model == 1:
         num_params = 2
-        log_data_likelihood = log_data_likelihood_model_1_capped
+        log_data_likelihood = log_data_likelihood_model_1
         log_priors = log_priors_model_1
         labels = [r"$pIC50$", r"$\sigma$"]
         file_labels =  ['pIC50','sigma']
@@ -274,7 +328,7 @@ def define_model(model):
                       st.gamma.pdf(prior_xs[1], sigma_shape, loc=sigma_loc, scale=sigma_scale)]
     elif model == 2:
         num_params = 3
-        log_data_likelihood = log_data_likelihood_model_2_capped
+        log_data_likelihood = log_data_likelihood_model_2
         log_priors = log_priors_model_2
         labels = [r"$pIC50$", r"$Hill$", r"$\sigma$"]
         file_labels =  ['pIC50','Hill','sigma']
@@ -297,8 +351,10 @@ def define_model(model):
                       st.gamma.pdf(prior_xs[2], sigma_shape, loc=sigma_loc, scale=sigma_scale)]
 
 
-def compute_pi_bit_of_log_likelihood(y):
-    num_pts = len(y)
+def compute_pi_bit_of_log_likelihood(where_other):
+    """Constant 0.5*n*log(2*pi) term of the log-likelihood, where n is the number of non-censored
+    (Gaussian density) points, i.e. the number of True entries in the where_other mask."""
+    num_pts = np.sum(where_other)
     return 0.5 * num_pts * np.log(2 * np.pi)
     
 

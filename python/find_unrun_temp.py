@@ -5,6 +5,7 @@ import sys
 import os
 
 parser = argparse.ArgumentParser()
+parser.add_argument("--capped-data", action='store_true', help="use results from runs made with --capped-data (stored under output directories with a _capped suffix). Must match the setting used for the MCMC runs.", default=False)
 requiredNamed = parser.add_argument_group('required arguments')
 requiredNamed.add_argument("--data-file", type=str, help="csv file from which to read in data, in same format as provided crumb_data.csv", required=True)
 requiredNamed.add_argument("-m", "--model", type=int, choices=[1, 2], help="1. fix Hill=1; 2. vary Hill", required=True)
@@ -20,7 +21,7 @@ args = parser.parse_args()
 dr.define_model(args.model)
 num_params = dr.num_params
 
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 top_drug = dr.drugs[args.drug]
 top_channel = dr.channels[args.channel]

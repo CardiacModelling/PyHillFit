@@ -30,6 +30,7 @@ parser.add_argument("--single", action='store_true', help="run single-level MCMC
 parser.add_argument("--hierarchical", action='store_true', help="run hierarchical MCMC algorithm",default=False)
 parser.add_argument("--fix-hill", action='store_true', help="fix Hill=1 through fitting and MCMC",default=False)
 parser.add_argument("-bfo", "--best-fit-only", action='store_true', help="only do CMA-ES best fit, then quit",default=False)
+parser.add_argument("--capped-data", action='store_true', help="data have been capped to [0,100]%% inhibition: treat responses of exactly 0 or 100 as censored in the likelihood. It is an error for any response to lie outside [0,100] with this option. Without it, a plain Gaussian noise likelihood is used. compute_bayes_factors.py must be run with the same setting.", default=False)
 
 requiredNamed = parser.add_argument_group('required arguments')
 requiredNamed.add_argument("--data-file", type=str, help="csv file from which to read in data, in same format as provided crumb_data.csv", required=True)
@@ -46,7 +47,7 @@ args = parser.parse_args()
 dr.define_model(args.model)
 num_params = dr.num_params
 
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 #drugs_to_run, channels_to_run = dr.list_drug_channel_options(args.all)
 
@@ -139,9 +140,7 @@ for i in range(num_expts):
     concs = np.concatenate((concs, experiments[i][:, 0]))
     responses = np.concatenate((responses, experiments[i][:, 1]))
     
-where_r_0 = responses==0
-where_r_100 = responses==100
-where_r_other = (0<responses) & (responses<100)
+where_r_0, where_r_100, where_r_other = dr.censoring_masks(responses, args.capped_data)
 
 print("where_r_0:", where_r_0)
 print("where_r_100:", where_r_100)

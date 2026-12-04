@@ -23,9 +23,10 @@ parser.add_argument("-nc", "--num-cores", type=int, help="number of cores to par
 parser.add_argument("-Ne", "--num-expts", type=int, help="how many experiments to fit to, otherwise will fit to all in the data file", default=0)
 parser.add_argument("--data-file", type=str, help="csv file from which to read in data, in same format as provided crumb_data.csv")
 parser.add_argument("--fix-hill", action='store_true', help="fix Hill=1 through fitting and MCMC",default=False)
+parser.add_argument("--capped-data", action='store_true', help="use results from runs made with --capped-data (stored under output directories with a _capped suffix). Must match the setting used for the MCMC runs.", default=False)
 args = parser.parse_args()
 
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 
     

@@ -31,6 +31,7 @@ def compute_log_py_approxn(m, temp):
 
 parser = argparse.ArgumentParser()
 parser.add_argument("-nc", "--num-cores", type=int, help="number of cores to parallelise drug/channel combinations", default=1)
+parser.add_argument("--capped-data", action='store_true', help="data have been capped to [0,100]%% inhibition: treat responses of exactly 0 or 100 as censored in the likelihood. It is an error for any response to lie outside [0,100] with this option. Without it, a plain Gaussian noise likelihood is used. Must match the setting used in PyHillTemp.py.", default=False)
 
 requiredNamed = parser.add_argument_group('required arguments')
 requiredNamed.add_argument("-d", "--drug", type=int, help="drug index", required=True)
@@ -47,7 +48,7 @@ num_models = 2
 model_pairs = it.combinations(range(1, num_models+1), r=2)
 expectations = {}
 
-dr.setup(args.data_file)
+dr.setup(args.data_file, capped=args.capped_data)
 
 top_drug = dr.drugs[args.drug]
 top_channel = dr.channels[args.channel]
@@ -60,9 +61,7 @@ for i in range(num_expts):
     concs = np.concatenate((concs, experiments[i][:, 0]))
     responses = np.concatenate((responses, experiments[i][:, 1]))
 
-where_r_0 = responses==0
-where_r_100 = responses==100
-where_r_other = (responses>0) & (responses<100)
+where_r_0, where_r_100, where_r_other = dr.censoring_masks(responses, args.capped_data)
 
 pi_bit = dr.compute_pi_bit_of_log_likelihood(where_r_other)
 num_pts = where_r_other.sum()
@@ -88,10 +87,7 @@ if __name__ == "__main__":
         print(expectations)
     
     drug, channel, chain_file, images_dir = dr.nonhierarchical_chain_file_and_figs_dir(1, top_drug, top_channel, 1)
-    bf_dir = "BFs/"
-    if not os.path.exists(bf_dir):
-        os.makedirs(bf_dir)
-    bf_file = bf_dir + "{}_{}_B12.txt".format(drug,channel)
+    bf_file = dr.bayes_factor_file(drug, channel)
     for pair in model_pairs:
         i, j = pair
         #print expectations[i], expectations[j]
