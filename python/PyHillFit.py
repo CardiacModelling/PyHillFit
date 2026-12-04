@@ -108,7 +108,7 @@ def initial_sigma(n,sum_of_squares):
 # if CMA-ES finds a good (legal) starting point for the MCMC, it shouldn't really get any NaNs
 
 
-def log_data_likelihood(hill_is,pic50_is,sigma,experiments):
+def log_data_likelihood(hill_is,pic50_is,sigma,flat):
     """
     Same likelihood as the single-level fit (dr.log_data_likelihood_model_*), with masks from
     dr.censoring_masks:
@@ -117,19 +117,10 @@ def log_data_likelihood(hill_is,pic50_is,sigma,experiments):
         while responses strictly between 0 and 100 contribute the usual Gaussian log-density;
       * without --capped-data, every response contributes a Gaussian log-density (iid Normal noise).
     The constant -0.5*log(2*pi) term per point is omitted, as it does not affect MCMC.
+    flat holds all experiments concatenated, with censoring masks, from dr.flatten_experiments
+    (computed once per drug/channel, so each evaluation is a single vectorised call).
     """
-    Ne = len(experiments)
-    answer = 0.
-    for i in range(Ne):
-        ic50 = dr.pic50_to_ic50(pic50_is[i])
-        concs = experiments[i][:,0]
-        data = experiments[i][:,1]
-        model_responses = dr.dose_response_model(concs,hill_is[i],ic50)
-        where_0, where_100, where_other = dr.censoring_masks(data, args.capped_data)
-        y_0_sum = np.sum(st.norm.logcdf(0, model_responses[where_0], sigma))
-        y_100_sum = np.sum(st.norm.logsf(100, model_responses[where_100], sigma))
-        exp_bit = np.sum((data[where_other]-model_responses[where_other])**2)/(2*sigma**2)
-        answer += y_0_sum + y_100_sum - where_other.sum()*np.log(sigma) - exp_bit
+    answer = dr.log_data_likelihood_hierarchical(hill_is, pic50_is, sigma, flat)
     if np.isnan(answer):
         print("NaN from log_data_likelihood!")
         print("hill_is =", hill_is)
@@ -177,9 +168,8 @@ def log_beta_prior(x,alpha,beta,a,b):
             return answer
             
 
-def log_target_distribution(experiments,theta,shapes,scales,locs):
+def log_target_distribution(flat,theta,shapes,scales,locs):
     dim = len(theta)
-    Ne = len(experiments)
     if np.any(theta[:4] <= locs[:4]):
         return -np.inf
     alpha,beta,mu,s = theta[:4]
@@ -188,7 +178,7 @@ def log_target_distribution(experiments,theta,shapes,scales,locs):
     sigma = theta[-1]
     if np.any(hill_is<0) or np.any(pic50_is<pic50_prior[0]) or (sigma<=locs[-1]): # these are just checking if in support of prior, roughly
         return -np.inf
-    total = log_data_likelihood(hill_is,pic50_is,sigma,experiments)
+    total = log_data_likelihood(hill_is,pic50_is,sigma,flat)
     total += np.sum(log_hill_i_log_logistic_likelihood(hill_is,alpha,beta))
     total += np.sum(log_pic50_i_logistic_likelihood(pic50_is,mu,s))
     total += np.sum(dr.log_gamma_prior(theta[[0,1,2,3,-1]],shapes,scales,locs))
@@ -451,7 +441,10 @@ def run_hierarchical(drug_channel):
 
     print("theta_cur =", theta_cur)
 
-    log_target_cur = log_target_distribution(experiments,theta_cur,shapes,scales,locs)
+    # concatenate all experiments once, for fast vectorised likelihood evaluations
+    flat = dr.flatten_experiments(experiments, args.capped_data)
+
+    log_target_cur = log_target_distribution(flat,theta_cur,shapes,scales,locs)
 
     print("initial log_target_cur =", log_target_cur)
 
@@ -489,8 +482,8 @@ def run_hierarchical(drug_channel):
     start = time.time()
     t = 1
     while t <= total_iterations:
-        theta_star = npr.multivariate_normal(theta_cur, np.exp(loga)*cov_cur)
-        log_target_star = log_target_distribution(experiments,theta_star,shapes,scales,locs)
+        theta_star = dr.propose(theta_cur, np.exp(loga)*cov_cur)
+        log_target_star = log_target_distribution(flat,theta_star,shapes,scales,locs)
         accept_prob = npr.rand()
         if (np.log(accept_prob) < log_target_star - log_target_cur):
             theta_cur = theta_star
@@ -833,7 +826,7 @@ def run_single_level(drug_channel):
     t = 1
     start = time.time()
     while t <= total_iterations:
-        theta_star = npr.multivariate_normal(theta_cur,np.exp(loga)*cov_estimate)
+        theta_star = dr.propose(theta_cur,np.exp(loga)*cov_estimate)
         accepted = 0
         log_target_star = dr.log_target(responses, where_r_0, where_r_100, where_r_other, concs, theta_star, temperature, pi_bit)
         accept_prob = npr.rand()

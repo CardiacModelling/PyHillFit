@@ -108,6 +108,7 @@ Unlike `PyHillFit.py`, there is no menu: the drug and channel are given by (zero
 Use `-nc` / `--num-cores` to run the different temperatures in parallel.
 
 A bash script like this, run from this directory, runs for a range of compounds and channels:
+
 ```
 for channel in 0 1 2 3 <...>
 do
@@ -121,6 +122,7 @@ do
     done
 done
 ```
+
 As above, this uses the recommended capped Crumb data with `--capped-data` (see [Noise model](../README.md#noise-model)). If you leave `--capped-data` out, leave it out of both `PyHillTemp.py` and `compute_bayes_factors.py`, since the Bayes factor calculation re-evaluates the likelihood on the saved chains.
 
 `compute_bayes_factors.py` saves each Bayes factor (model 1 vs model 2) in a text file `output/<name>/bayes_factors/<drug>_<channel>_B12.txt` (with `<name>` as for the other output, e.g. `crumb_data` or `modified_crumb_data_capped`). `assemble_BFs.py` reads them from there, and also needs `--capped-data` if it was used.

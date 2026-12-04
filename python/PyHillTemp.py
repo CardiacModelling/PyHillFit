@@ -87,7 +87,7 @@ def do_mcmc(temperature):#, theta0):
     t = 1
     s = 1
     while t <= total_iterations:
-        theta_star = npr.multivariate_normal(theta_cur, np.exp(loga)*cov_estimate)
+        theta_star = dr.propose(theta_cur, np.exp(loga)*cov_estimate)
         """try:
             theta_star = npr.multivariate_normal(theta_cur, np.exp(loga)*cov_estimate)
         except Warning as e:

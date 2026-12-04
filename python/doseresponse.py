@@ -3,6 +3,8 @@ import sys
 import pandas as pd
 import numpy as np
 import scipy.stats as st
+from scipy.special import log_ndtr
+import numpy.random as npr
 #import warnings
 #warnings.filterwarnings("error")
 
@@ -247,6 +249,62 @@ def define_log_py_file(model, drug, channel):
     return temp_dir+"{}_{}_model_{}_log_pys.txt".format(drug, channel, model)
 
 
+def censored_normal_log_likelihood(y, predicted, where_0, where_100, where_other, sigma):
+    """
+    Log-likelihood of responses y given predicted responses and noise standard deviation sigma,
+    omitting the constant -0.5*log(2*pi) per uncensored point (see pi_bit).
+    Masks are from censoring_masks: points in where_0 contribute log P(y* <= 0) = log Phi(-f/sigma),
+    points in where_100 contribute log P(y* >= 100) = log Phi((f-100)/sigma), and points in where_other
+    contribute a Gaussian log-density.
+    scipy.special.log_ndtr (= log Phi) is used rather than scipy.stats.norm.logcdf/logsf, which give the
+    same values but have a large per-call overhead.
+    """
+    return (np.sum(log_ndtr(-predicted[where_0] / sigma))
+            + np.sum(log_ndtr((predicted[where_100] - 100.) / sigma))
+            - np.count_nonzero(where_other) * np.log(sigma)
+            - np.sum((y[where_other] - predicted[where_other])**2) / (2. * sigma**2))
+
+
+def flatten_experiments(experiments, capped):
+    """
+    Concatenate a list of experiments (each an array of [concentration, response] rows) into flat arrays,
+    once, so that the hierarchical likelihood can be evaluated in a single vectorised call.
+    Returns a dict with concs, responses, expt_index (which experiment each point belongs to) and the
+    censoring masks.
+    """
+    concs = np.concatenate([e[:, 0] for e in experiments])
+    responses = np.concatenate([e[:, 1] for e in experiments])
+    expt_index = np.concatenate([np.full(len(e), i) for i, e in enumerate(experiments)])
+    where_0, where_100, where_other = censoring_masks(responses, capped)
+    return {'concs': concs, 'responses': responses, 'expt_index': expt_index,
+            'where_0': where_0, 'where_100': where_100, 'where_other': where_other}
+
+
+def log_data_likelihood_hierarchical(hill_is, pic50_is, sigma, flat):
+    """
+    Hierarchical-model log-likelihood: experiment i has its own (Hill_i, pIC50_i), with a common noise sigma.
+    flat is from flatten_experiments. The constant -0.5*log(2*pi) per point is omitted, as it does not affect MCMC.
+    """
+    idx = flat['expt_index']
+    predicted = dose_response_model(flat['concs'], hill_is[idx], pic50_to_ic50(pic50_is[idx]))
+    return censored_normal_log_likelihood(flat['responses'], predicted, flat['where_0'], flat['where_100'],
+                                          flat['where_other'], sigma)
+
+
+def propose(theta, cov):
+    """
+    Draw a Metropolis-Hastings proposal from N(theta, cov), using the global numpy.random state (so npr.seed
+    still gives reproducible chains).
+    Uses a Cholesky factor, which is much faster than npr.multivariate_normal (that does an SVD and validity
+    checks every call). Falls back to npr.multivariate_normal if cov is not numerically positive definite.
+    """
+    try:
+        L = np.linalg.cholesky(cov)
+    except np.linalg.LinAlgError:
+        return npr.multivariate_normal(theta, cov)
+    return theta + L @ npr.standard_normal(len(theta))
+
+
 def log_data_likelihood_model_1(y, where_y_0, where_y_100, where_y_other, concs, params, t, pi_bit):
     """
     Compute log likelihood of data (raised to the power t, the temperature).
@@ -264,13 +322,8 @@ def log_data_likelihood_model_1(y, where_y_0, where_y_100, where_y_other, concs,
         # the -inf actually comes from the prior, but just to fix log of negative
         return -np.inf
     predicted_responses = dose_response_model(concs, 1, pic50_to_ic50(pic50))
-    #if sigma_sq <= 0:
-    #    print params
-    y_0_sum = np.sum(st.norm.logcdf(0, predicted_responses[where_y_0], sigma))
-    y_100_sum = np.sum(st.norm.logsf(100, predicted_responses[where_y_100], sigma))
-    temp_1 = where_y_other.sum() * np.log(sigma)
-    temp_2 = np.sum((y[where_y_other]-predicted_responses[where_y_other])**2/(2.*sigma**2))
-    answer = t * (y_0_sum + y_100_sum - pi_bit - temp_1 - temp_2)
+    answer = t * (censored_normal_log_likelihood(y, predicted_responses, where_y_0, where_y_100, where_y_other, sigma)
+                  - pi_bit)
     if np.isnan(answer):
         print(params)
         print(predicted_responses)
@@ -294,13 +347,8 @@ def log_data_likelihood_model_2(y, where_y_0, where_y_100, where_y_other, concs,
         # the -inf actually comes from the prior, but just to fix log of negative
         return -np.inf
     predicted_responses = dose_response_model(concs, hill, pic50_to_ic50(pic50))
-    #if sigma_sq <= 0:
-    #    print params
-    y_0_sum = np.sum(st.norm.logcdf(0, predicted_responses[where_y_0], sigma))
-    y_100_sum = np.sum(st.norm.logsf(100, predicted_responses[where_y_100], sigma))
-    temp_1 = where_y_other.sum() * np.log(sigma)
-    temp_2 = np.sum((y[where_y_other]-predicted_responses[where_y_other])**2/(2.*sigma**2))
-    return t * (y_0_sum + y_100_sum - pi_bit - temp_1 - temp_2)
+    return t * (censored_normal_log_likelihood(y, predicted_responses, where_y_0, where_y_100, where_y_other, sigma)
+                - pi_bit)
     
 def define_model(model):
     """Choose whether to fix Hill = 1 (#1) or allow Hill to vary (#2)"""
