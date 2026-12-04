@@ -176,6 +176,20 @@ def nonhierarchical_chain_file_and_figs_dir(model, drug, channel, temperature):
     chain_file = chain_dir+'{}_{}_model_{}_temp_{}_chain_single-level.txt'.format(drug, channel, model, temperature)
     return drug,channel,chain_file,images_dir
     
+def hierarchical_priors_dir():
+    """Prior plots are the same for every drug and channel, so live above the per-drug/channel folders."""
+    priors_dir = 'output/{}/hierarchical/prior_figures/'.format(dir_name)
+    if not os.path.exists(priors_dir):
+        os.makedirs(priors_dir)
+    return priors_dir
+
+def nonhierarchical_priors_dir(model):
+    """Prior plots depend only on the model, not drug or channel, so live above the per-drug/channel folders."""
+    priors_dir = 'output/{}/single-level/prior_figures/model_{}/'.format(dir_name, model)
+    if not os.path.exists(priors_dir):
+        os.makedirs(priors_dir)
+    return priors_dir
+
 def alpha_mu_downsampling(drug,channel):
     output_dir = 'output/{}/hierarchical/alpha_mu_samples/'.format(dir_name)
     if not os.path.exists(output_dir):

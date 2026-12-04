@@ -207,6 +207,85 @@ def logistic_variance(mu,s): # from Wikipedia
 
 
 # hierarchical MCMC
+def hierarchical_hyperpriors():
+    """
+    Gamma priors on the hierarchical hyperparameters alpha, beta, mu, s (and the noise sigma).
+    These are fixed (built from the Elkins et al. values below), so are the same for every drug and channel.
+    """
+    locs = np.array([0.,2.,-4,0.01,dr.sigma_loc]) # lower bounds for alpha,beta,mu,s,sigma
+
+    # these are the numbers taken straight from Elkins (see paper for reference)
+    elkins_hill_alphas = np.array([1.188, 1.744, 1.530, 0.930, 0.605, 1.325, 1.179, 0.979, 1.790, 1.708, 1.586, 1.469, 1.429, 1.127, 1.011, 1.318, 1.063])
+    elkins_hill_betas = 1./np.array([0.0835, 0.1983, 0.2089, 0.1529, 0.1206, 0.2386, 0.2213, 0.2263, 0.1784, 0.1544, 0.2486, 0.2031, 0.2025, 0.1510, 0.1837, 0.1677, 0.0862])
+    elkins_pic50_mus = np.array([5.235,5.765,6.060,5.315,5.571,7.378,7.248,5.249,6.408,5.625,7.321,6.852,6.169,6.217,5.927,7.414,4.860])
+    elkins_pic50_sigmas = np.array([0.0760,0.1388,0.1459,0.2044,0.1597,0.2216,0.1856,0.1560,0.1034,0.1033,0.1914,0.1498,0.1464,0.1053,0.1342,0.1808,0.0860])
+
+    elkins = [elkins_hill_alphas,elkins_hill_betas,elkins_pic50_mus,elkins_pic50_sigmas]
+
+    # building Gamma prior distributions for alpha,beta,mu,s(,sigma, but sigma not from elkins)
+    # wide enough to cover Elkins values and allow room for extra variation
+    # designed for priors to have modes at means of elkins data, but width is more important
+    modes = np.array([np.mean(elkins_hill_alphas), np.mean(elkins_hill_betas)-2., np.mean(elkins_pic50_mus),
+                      np.mean(elkins_pic50_sigmas), dr.sigma_mode])
+    shapes = np.array([5.,2.5,7.5,2.5,dr.sigma_shape]) # must all be greater than 1
+    scales = (modes-locs)/(shapes-1.)
+
+    labels = [r'$\alpha$',r'$\beta$',r'$\mu$',r'$s$',r'$\sigma$']
+
+    # ranges to plot priors
+    mins = [0,0,-5,0,0]
+    maxs = [8,22,20,2,25]
+    prior_xs = [np.linspace(mins[i],maxs[i],501) for i in range(len(labels))]
+    priors = [st.gamma.pdf(prior_xs[i],a=shapes[i],scale=scales[i],loc=locs[i]) for i in range(len(labels))]
+
+    return {'locs': locs, 'shapes': shapes, 'scales': scales, 'labels': labels, 'mins': mins, 'maxs': maxs,
+            'prior_xs': prior_xs, 'priors': priors, 'elkins': elkins}
+
+
+def plot_hierarchical_priors():
+    """Plot the hierarchical hyperpriors once per output folder, as they don't depend on drug or channel."""
+    hp = hierarchical_hyperpriors()
+    labels, mins, maxs = hp['labels'], hp['mins'], hp['maxs']
+    figs_dir = dr.hierarchical_priors_dir()
+    total_axes = (6,4)
+    fig = plt.figure(figsize=(6,7))
+    axlocs = [(0,0),(0,2),(2,0),(2,2),(4,1)]
+    for i in range(len(labels)):
+        ax = plt.subplot2grid(total_axes, axlocs[i],colspan=2,rowspan=2)
+        prior = hp['priors'][i]
+        ax.plot(hp['prior_xs'][i],prior,label='Gamma prior',lw=2)
+        ax.set_xlabel(labels[i])
+        ax.set_ylabel('Probability density')
+        ax.set_xlim(mins[i],maxs[i])
+        ax.grid()
+        if i < len(hp['elkins']):  # no Elkins data for sigma
+            hist, bin_edges = np.histogram(hp['elkins'][i], bins=10)
+            w = bin_edges[1]-bin_edges[0]
+            # scaled histogram just to fit plot better, but this scaling doesn't matter
+            ax.bar(bin_edges[:-1], np.max(prior)/np.max(hist)*hist, width=w,color='gray',edgecolor='grey')
+    fig.tight_layout()
+    fig.savefig(figs_dir+'all_prior_distributions.png')
+    fig.savefig(figs_dir+'all_prior_distributions.pdf')
+    plt.close()
+    print("Prior distribution plots saved in", figs_dir)
+
+
+def plot_single_level_priors():
+    """Plot the single-level priors once per output folder and model, as they don't depend on drug or channel."""
+    images_dir = dr.nonhierarchical_priors_dir(args.model)
+    for i in range(num_params):
+        fig = plt.figure(figsize=(4,3))
+        ax = fig.add_subplot(111)
+        ax.grid()
+        ax.plot(dr.prior_xs[i], dr.prior_pdfs[i], color='blue', lw=2)
+        ax.set_xlabel(dr.labels[i])
+        ax.set_ylabel("Prior pdf")
+        fig.tight_layout()
+        fig.savefig(images_dir+dr.file_labels[i]+"_prior_pdf.pdf")
+        plt.close()
+    print("Prior distribution plots saved in", images_dir)
+
+
 def run_hierarchical(drug_channel):
     global pic50_prior
     pic50_prior = [-2.]  # bad way to deal with sum_of_square_diffs in hierarchical case
@@ -295,11 +374,12 @@ def run_hierarchical(drug_channel):
     plt.close()
     
     
-    locs = np.array([0.,2.,-4,0.01,dr.sigma_loc]) # lower bounds for alpha,beta,mu,s,sigma
+    hp = hierarchical_hyperpriors()
+    locs = hp['locs'] # lower bounds for alpha,beta,mu,s,sigma
 
     sigma_cur = np.mean(best_fits[:,-1])
-    if (sigma_cur <= locs[3]):
-        sigma_cur = locs[3]+0.1
+    if (sigma_cur <= locs[4]):
+        sigma_cur = locs[4]+0.1
     print("sigma_cur =", sigma_cur)
     
     # find initial alpha and beta values by fitting log-logistic distribution to best fits
@@ -333,89 +413,7 @@ def run_hierarchical(drug_channel):
     first_iteration = np.concatenate(([alpha_cur,beta_cur,mu_cur,s_cur],best_fits[:,:-1].flatten(),[sigma_cur]))
     print("first mcmc iteration:\n", first_iteration)
     
-    # these are the numbers taken straight from Elkins (see paper for reference)
-    elkins_hill_alphas = np.array([1.188, 1.744, 1.530, 0.930, 0.605, 1.325, 1.179, 0.979, 1.790, 1.708, 1.586, 1.469, 1.429, 1.127, 1.011, 1.318, 1.063])
-    elkins_hill_betas = 1./np.array([0.0835, 0.1983, 0.2089, 0.1529, 0.1206, 0.2386, 0.2213, 0.2263, 0.1784, 0.1544, 0.2486, 0.2031, 0.2025, 0.1510, 0.1837, 0.1677, 0.0862])
-    elkins_pic50_mus = np.array([5.235,5.765,6.060,5.315,5.571,7.378,7.248,5.249,6.408,5.625,7.321,6.852,6.169,6.217,5.927,7.414,4.860])
-    elkins_pic50_sigmas = np.array([0.0760,0.1388,0.1459,0.2044,0.1597,0.2216,0.1856,0.1560,0.1034,0.1033,0.1914,0.1498,0.1464,0.1053,0.1342,0.1808,0.0860])
-
-    elkins = [elkins_hill_alphas,elkins_hill_betas,elkins_pic50_mus,elkins_pic50_sigmas]
-
-    # building Gamma prior distributions for alpha,beta,mu,s(,sigma, but sigma not from elkins)
-    # wide enough to cover Elkins values and allow room for extra variation
-    alpha_mode = np.mean(elkins_hill_alphas)
-    beta_mode = np.mean(elkins_hill_betas)
-    mu_mode = np.mean(elkins_pic50_mus)
-    s_mode = np.mean(elkins_pic50_sigmas)
-    sigma_mode = dr.sigma_mode
-
-    modes = np.array([alpha_mode, beta_mode-2., mu_mode, s_mode, sigma_mode])
-
-    print("modes:", modes)
-    
-    # designed for priors to have modes at means of elkins data, but width is more important
-    
-    
-    
-    shapes = np.array([5.,2.5,7.5,2.5,dr.sigma_shape]) # must all be greater than 1
-    scales = (modes-locs)/(shapes-1.)
-
-    labels = [r'$\alpha$',r'$\beta$',r'$\mu$',r'$s$',r'$\sigma$']
-    file_labels = ['alpha','beta','mu','s','sigma']
-
-    # ranges to plot priors
-    mins = [0,0,-5,0,0]
-    maxs = [8,22,20,2,25]
-    
-    prior_xs = []
-    priors = []
-    
-    total_axes = (6,4)
-    fig = plt.figure(figsize=(6,7))
-    for i in range(len(labels)-1):
-        if i==0:
-            axloc = (0,0)
-        elif i==1:
-            axloc = (0,2)
-        elif i==2:
-            axloc = (2,0)
-        elif i==3:
-            axloc = (2,2)
-        ax = plt.subplot2grid(total_axes, axloc,colspan=2,rowspan=2)
-        x_prior = np.linspace(mins[i],maxs[i],501)
-        prior = st.gamma.pdf(x_prior,a=shapes[i],scale=scales[i],loc=locs[i])
-        prior_xs.append(x_prior)
-        priors.append(prior)
-        ax.plot(x_prior,prior,label='Gamma prior',lw=2)
-        ax.set_xlabel(labels[i])
-        ax.set_ylabel('Probability density')
-        ax.set_xlim(mins[i],maxs[i])
-        ax.grid()
-        priormax = np.max(prior)
-        hist, bin_edges = np.histogram(elkins[i], bins=10)
-        histmax = np.max(hist)
-        w = bin_edges[1]-bin_edges[0]
-        bin_centers = (bin_edges[:-1] + bin_edges[1:]) / 2.
-        # scaled histogram just to fit plot better, but this scaling doesn't matter
-        ax.bar(bin_edges[:-1], priormax/histmax*hist, width=w,color='gray',edgecolor='grey')
-    i = len(labels)-1
-    ax = plt.subplot2grid(total_axes, (4,1),colspan=2,rowspan=2)
-    x_prior = np.linspace(mins[i],maxs[i],501)
-    prior = st.gamma.pdf(x_prior,a=shapes[i],scale=scales[i],loc=locs[i])
-    ax.plot(x_prior,prior,label='Gamma prior',lw=2)
-    prior_xs.append(x_prior)
-    priors.append(prior)
-    
-    ax.set_xlabel(labels[i])
-    ax.set_ylabel('Probability density')
-    ax.set_xlim(mins[i],maxs[i])
-    ax.grid()
-    fig.tight_layout()
-    fig.savefig(figs_dir+'all_prior_distributions.png')
-    fig.savefig(figs_dir+'all_prior_distributions.pdf')
-    plt.close()
-    
-    #sys.exit # uncomment this if you just want to plot the priors and then quit
+    shapes, scales, prior_xs, priors, labels = hp['shapes'], hp['scales'], hp['prior_xs'], hp['priors'], hp['labels']
 
     # create/wipe MCMC output file
     with open(chain_file,'w') as outfile:
@@ -680,18 +678,6 @@ def run_single_level(drug_channel):
     
     pi_bit = dr.compute_pi_bit_of_log_likelihood(where_r_other)
     
-    # plot priors
-    for i in range(num_params):
-        fig = plt.figure(figsize=(4,3))
-        ax = fig.add_subplot(111)
-        ax.grid()
-        ax.plot(dr.prior_xs[i], dr.prior_pdfs[i], color='blue', lw=2)
-        ax.set_xlabel(dr.labels[i])
-        ax.set_ylabel("Prior pdf")
-        fig.tight_layout()
-        fig.savefig(images_dir+dr.file_labels[i]+"_prior_pdf.pdf")
-        plt.close()
-
     start = time.time()
     
     sigma0 = 0.1
@@ -969,8 +955,10 @@ def run_single_level(drug_channel):
     
 if args.hierarchical:
     run = run_hierarchical
+    plot_priors = plot_hierarchical_priors
 elif (not args.hierarchical): # assume single-level MCMC if hierarchical not specified
     run = run_single_level
+    plot_priors = plot_single_level_priors
 
 # Only run from the main process: multiprocessing re-imports this script in each
 # worker (the default on macOS/Windows, and on Linux from Python 3.14), so the
@@ -979,6 +967,9 @@ if __name__ == "__main__":
     # list drug and channel options, select from command line
     # can select more than one of either
     drugs_to_run, channels_to_run = dr.list_drug_channel_options(args.all)
+
+    # priors are the same for every drug and channel, so plot them just once
+    plot_priors()
 
     drugs_channels = it.product(drugs_to_run,channels_to_run)
     if (args.num_cores<=1) or (len(drugs_to_run)==1):

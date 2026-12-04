@@ -85,6 +85,7 @@ python plot_nonhierarchical_curves.py --data-file ../data/modified_crumb_data.cs
 Note that this script saves its figure in the current directory, rather than under `output/`, with the output directory name (e.g. `modified_crumb_data_capped`) as a prefix.
 
 Everything will be saved in `python/output/...` plus a very verbose and hopefully-easy-to-follow chain of subdirectories.
+The prior distributions are the same for every drug and channel, so they are plotted just once per run, in `output/<name>/single-level/prior_figures/model_<m>/` or `output/<name>/hierarchical/prior_figures/` (see below for `<name>`).
 
 ## Input data files --data-file
 
